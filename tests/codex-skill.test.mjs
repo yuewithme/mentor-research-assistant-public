@@ -8,12 +8,14 @@ const skillRoot = new URL(
 );
 
 test("Codex skill owns the evidence-grounded mentor workflow", async () => {
-  const [skill, integration, quality, metadata] = await Promise.all([
-    readFile(new URL("SKILL.md", skillRoot), "utf8"),
-    readFile(new URL("references/project-integration.md", skillRoot), "utf8"),
-    readFile(new URL("references/quality-gates.md", skillRoot), "utf8"),
-    readFile(new URL("agents/openai.yaml", skillRoot), "utf8"),
-  ]);
+  const [skill, architecture, integration, quality, metadata] =
+    await Promise.all([
+      readFile(new URL("SKILL.md", skillRoot), "utf8"),
+      readFile(new URL("references/architecture.md", skillRoot), "utf8"),
+      readFile(new URL("references/project-integration.md", skillRoot), "utf8"),
+      readFile(new URL("references/quality-gates.md", skillRoot), "utf8"),
+      readFile(new URL("agents/openai.yaml", skillRoot), "utf8"),
+    ]);
 
   assert.match(skill, /^name: find-and-contact-mentors$/m);
   assert.match(skill, /Discover and verify mentors/);
@@ -26,6 +28,10 @@ test("Codex skill owns the evidence-grounded mentor workflow", async () => {
   assert.match(skill, /Develop one outreach question/);
   assert.match(skill, /Send an email only after the user\s+explicitly approves/);
   assert.match(skill, /approved reusable structure/);
+  assert.match(architecture, /The Skill is a control policy executed by Codex/);
+  assert.match(architecture, /Decision \| Codex \+ Skill/);
+  assert.match(architecture, /Artifacts, not prose completion/);
+  assert.match(architecture, /ReviewPackage/);
   assert.match(integration, /Qwen may remain for\s+optional bulk extraction/);
   assert.match(integration, /workflow import-field-plan/);
   assert.match(integration, /workflow choose-field/);

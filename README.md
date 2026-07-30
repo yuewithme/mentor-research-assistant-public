@@ -163,73 +163,106 @@ Codex 会生成多个候选，再自动保留首封邮件适用度最高且通�
 工具，也必须先明确批准确切收件人、主题和完整正文；只有工具确认发送成功后，
 系统才能记录已发送状态。
 
-## Skill 与应用如何分工
+## 先分清：Skill 和产品不是同一个架构
 
-| 层次 | 负责什么 | 不负责什么 |
+`find-and-contact-mentors` Skill 是 Codex 执行的一套**控制策略**。它决定下一步
+需要什么证据、当前产物是否合格、何时暂停以及最终可以说什么。
+
+Web、CLI、解析器和数据库是 Skill 调用的**基础设施**。它们负责执行命令、
+保存状态和提供证据，但不替代 Codex 判断导师身份、理解论文或撰写最终内容。
+
+### Skill 包内部结构
+
+| 文件 | 单一职责 |
+|---|---|
+| `SKILL.md` | 主状态机、两个人工关卡、异常暂停与安全边界 |
+| `references/architecture.md` | 组件边界、分层模型和产物契约 |
+| `references/project-integration.md` | API、`mentorctl`、持久化和恢复协议 |
+| `references/quality-gates.md` | 身份、全文、推理、问题和邮件验收规则 |
+| `scripts/fetch_mentor_context.mjs` | 从应用导出中生成只读、最小化的 Codex 上下文 |
+| `agents/openai.yaml` | Skill 在 Codex 界面中的名称、简介和默认调用语句 |
+
+Skill 本体不包含导师数据库、PDF 或邮件数据。它只包含让 Codex 正确执行任务
+所需的程序性知识。
+
+## 四层运行时架构
+
+| 层 | 负责人 | 只负责什么 |
 |---|---|---|
-| Codex Skill | 身份判断、论文归属复核、全文理解、跨论文分析、技术问题与最终写作 | 不把未核验的数据库或模型输出当作事实 |
-| Web / API | 数据管理、异常工作台、领域选择、任务控制、画像/问题/草稿审核 | 不替 Codex 做最终研究判断 |
-| `mentorctl` | 机器可读编排、断点恢复、幂等导入、稳定退出码 | 不发送邮件，不绕过人工关卡 |
-| PaddleOCR 服务 | OCR、版面、页码、图表与公式位置提取 | 不负责论文含义的最终解释 |
-| Qwen / OpenAI-compatible 网关 | 可选的批量结构化抽取与中间产物 | 不作为画像、问题和邮件的最终权威 |
-| D1 / R2 | 结构化状态、证据、PDF 与解析产物持久化 | 不存储到 Git 检查点或日志中的密钥与私人 PDF |
-
-这套分工让 Codex 专注于需要语境、证据和判断的部分，让应用专注于可验证的
-状态、文件和恢复机制。
-
-## 技术架构
+| L1 决策层 | Codex + Skill | 解释证据、选择状态转换、形成最终研究判断和文字 |
+| L2 编排层 | Skill 状态机 + `mentorctl` | 排序步骤、锁定 3+3、检查点、恢复和断线对账 |
+| L3 证据服务层 | 学术来源、PDF 管线、应用 API | 采集元数据、解析文档、校验引用、执行确定性规则 |
+| L4 持久化层 | D1 / R2 或本地存储 | 保存业务状态、全文、阅读结果、证据和审核产物 |
 
 ```mermaid
-flowchart TB
-    U["用户"] --> S["Codex Skill<br/>find-and-contact-mentors"]
-    U --> W["Web 审核台<br/>Next 16 + React 19 + Vinext"]
-    S --> C["mentorctl<br/>Commander + Zod"]
-    C --> API["Route Handlers / 应用服务"]
-    W --> API
+flowchart TD
+    subgraph L1["L1 · 决策层"]
+        U["用户"] --> S["Codex + Skill"]
+        S --> R["研究判断 / 问题 / 审核包"]
+        R --> U
+    end
 
-    API --> D1[("Cloudflare D1<br/>Drizzle ORM")]
-    API --> R2[("Cloudflare R2<br/>PDF / 解析产物")]
-    API --> J["可恢复任务状态机<br/>checkpoint / retry / reconcile"]
+    subgraph L2["L2 · 编排层"]
+        M["唯一工作流状态机"] --> C["mentorctl"]
+        C --> Q["checkpoint / resume / reconcile"]
+    end
 
-    S --> PUB["公开学术来源<br/>院校官网 / ORCID / DBLP<br/>OpenAlex / Crossref"]
-    S --> PDF["合法全文来源"]
-    PDF --> OCR["远程 PaddleOCR<br/>PP-StructureV3"]
-    OCR --> S
-    S --> REVIEW["Codex 审核产物<br/>画像 + 1 个问题 + 逐句依据草稿"]
-    REVIEW --> API
+    subgraph L3["L3 · 证据服务层"]
+        A["官方与学术来源"]
+        P["合法 PDF"]
+        O["PaddleOCR 版面解析"]
+        API["Web / API 确定性校验"]
+        P --> O
+    end
+
+    subgraph L4["L4 · 持久化层"]
+        D1[("D1：结构化状态与证据")]
+        R2[("R2：PDF 与解析产物")]
+    end
+
+    S --> M
+    C --> API
+    S --> A
+    S --> P
+    A --> API
+    O --> API
+    API --> D1
+    API --> R2
+    D1 --> S
+    R2 --> S
 ```
 
-### 关键实现
+数据和证据向上流动，决策与命令向下流动。Web 是人工审核界面；PaddleOCR 是
+文档解析器；Qwen 或其他模型只能作为可选抽取助手。它们都不能越过 L1 成为
+最终判断者。
 
-| 模块 | 位置 | 作用 |
-|---|---|---|
-| Codex Skill | `skills/find-and-contact-mentors/` | 工作流规则、质量门、项目集成与上下文脚本 |
-| CLI | `cli/mentorctl.ts`、`lib/cli/` | 可恢复工作流、JSON 协议与断线重放保护 |
-| Web 控制台 | `app/` | 导师、发现、分析、画像、问题、草稿与维护页面 |
-| API | `app/api/` | Web 和 CLI 共用的命令/查询接口 |
-| 论文与 AI 逻辑 | `lib/ai/`、`lib/publications/` | 精读契约、去重、画像、问题与草稿校验 |
-| PDF 管线 | `lib/pdf/`、`scripts/parse_pdf_remote.ts` | 文件检查、远程解析与版面产物验证 |
-| 数据模型 | `db/schema.ts`、`drizzle/` | D1 表结构、迁移与领域状态 |
-| 测试 | `tests/` | 工作流、证据、邮件安全、CLI、PDF 与渲染验收 |
+### 用产物驱动状态，而不是用“模型说完成了”
 
-### 核心数据链
+| 阶段 | 必须产生的合格产物 |
+|---|---|
+| 搜索范围 | `SearchScope` |
+| 身份核验 | `VerifiedMentor[]` |
+| 论文目录 | `CanonicalPublicationCatalog` |
+| 领域选择 | `FieldPlan` |
+| 论文锁定 | `3 classic + 3 recent` |
+| 全文精读 | 六个 `VerifiedPaperReading` |
+| 跨论文综合 | `ResearchProfile` + 一个 `OutreachQuestion` |
+| 最终审核 | `ReviewPackage` |
 
-```text
-Mentor
-  └─ SourceRecord
-  └─ Paper
-      └─ Document / ParsedDocument
-      └─ PaperReading
-          └─ Evidence
-  └─ ResearchProfile / ResearchTheme
-  └─ Question
-  └─ EmailDraft / DraftRevision
-  └─ AnalysisJob / WorkflowCheckpoint
-```
+只有产物通过契约，状态机才能进入下一阶段。关键写入都带来源或版本信息；
+`codex-review` 只接受画像、恰好一个问题和逐句有依据的草稿，并始终写成
+`draft / not_contacted`。
 
-关键写入都带来源或版本信息。Codex 最终通过 `codex-review` 接口一次性导入
-画像、恰好一个问题和逐句有依据的草稿；接口会验证论文/证据引用、问题风险、
-称呼、问号数量和第一人称经历，并始终写成 `draft / not_contacted`。
+### 代码目录映射
+
+| 运行层 | 主要位置 |
+|---|---|
+| Skill 控制策略 | `skills/find-and-contact-mentors/` |
+| 工作流编排 | `cli/mentorctl.ts`、`lib/cli/` |
+| Web 与 API | `app/`、`app/api/` |
+| 论文与证据规则 | `lib/ai/`、`lib/publications/`、`lib/pdf/` |
+| 数据结构与迁移 | `db/schema.ts`、`drizzle/` |
+| 契约与安全测试 | `tests/` |
 
 ## 快速开始
 
