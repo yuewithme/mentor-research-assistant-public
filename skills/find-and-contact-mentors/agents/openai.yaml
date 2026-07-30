@@ -1,0 +1,4 @@
+interface:
+  display_name: "导师寻觅全流程"
+  short_description: "选定导师领域，自动精读3篇经典与3篇近期论文并起草邮件"
+  default_prompt: "使用 $find-and-contact-mentors 根据我的条件寻找导师，列出研究领域让我选择一个，然后自动精读该领域3篇经典和3篇近期论文、建立画像，并生成待我审核的联系邮件。"

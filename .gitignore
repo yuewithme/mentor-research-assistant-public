@@ -1,0 +1,52 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# JavaScript
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+.vinext/
+.vite/
+.wrangler/
+.dev-server.log
+
+# Application data
+data/
+uploads/
+storage/
+output/
+tmp/
+.project/
+.openai/hosting.json
+*.db
+*.sqlite
+*.sqlite3
+*.pdf
+*.paddleocr.json
+*.reading.json
+*.mentor-export.json
+*.backup.json
+WORKLOG.md
+ACCEPTANCE.md
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Real mentor cases, personal profiles, email drafts, and workflow checkpoints
+# must remain outside the public code repository.

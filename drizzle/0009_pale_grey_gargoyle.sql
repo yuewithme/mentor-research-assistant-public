@@ -1,0 +1,1 @@
+ALTER TABLE `paper_readings` ADD `source_sha256` text;
